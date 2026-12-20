@@ -45,6 +45,7 @@ swiftc -parse-as-library \
   "$ROOT_DIR/Sources/HibernateNow/Services/PrivilegedPowerControl.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PowerManager.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/DockIconController.swift" \
+  "$ROOT_DIR/Sources/HibernateNow/App/KeepRunningConfirmation.swift" \
   "$ROOT_DIR/Sources/HibernateNow/App/AppDelegate.swift" \
   "$ROOT_DIR/Tests/DockMenuChecks.swift" \
   -o "$ROOT_DIR/.build/DockMenuChecks"

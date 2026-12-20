@@ -72,16 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               manager.passwordlessEnabled, manager.snapshot != nil,
               !manager.isApplying, !manager.isConfiguringAccess else { return }
         let mode = LidMode.allCases[sender.tag]
-        if mode == .keepRunning {
-            NSApp.activate(ignoringOtherApps: true)
-            let alert = NSAlert()
-            alert.messageText = "合盖后电脑会继续运行"
-            alert.informativeText = "此档位会阻止合盖和空闲自动休眠，电池供电时也生效。退出软件后设置仍会保留；放入背包前请切换到休眠或睡眠。"
-            alert.addButton(withTitle: "确认开启")
-            alert.addButton(withTitle: "取消")
-            alert.buttons[1].keyEquivalent = "\u{1b}"
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-        }
+        guard KeepRunningConfirmation.confirm(mode) else { return }
         Task {
             guard manager.passwordlessEnabled, manager.snapshot != nil else { return }
             await manager.apply(mode)
