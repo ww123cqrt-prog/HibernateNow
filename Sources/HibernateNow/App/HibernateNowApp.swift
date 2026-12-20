@@ -12,6 +12,7 @@ struct HibernateNowApp: App {
                 .environmentObject(manager)
                 .frame(minWidth: 540, minHeight: 560)
                 .onAppear { appDelegate.manager = manager }
+                .task { await manager.refresh(preservingSelection: true) }
         }
         .windowResizability(.contentSize)
     }

@@ -45,13 +45,17 @@ if [ "${{FAIL_FINAL_VALIDATION:-0}}" = 1 ] && [ "$count" -eq 2 ]; then exit 1; f
 
     assert execute(True) == 0 and rule.read_bytes() == expected
     assert rule.stat().st_mode & 0o777 == 0o440
-    previous = b"# prior configuration retained by rollback\n"
+    assert execute(True, fail=True) != 0 and rule.read_bytes() == expected
+    assert execute(False, fail=True) != 0 and rule.read_bytes() == expected
+    previous = expected + b"# local customization\n"
     rule.chmod(0o600)
     rule.write_bytes(previous)
     rule.chmod(0o440)
-    assert execute(True, fail=True) != 0 and rule.read_bytes() == previous
+    assert execute(True) != 0 and rule.read_bytes() == previous
     assert rule.stat().st_mode & 0o777 == 0o440
-    assert execute(False, fail=True) != 0 and rule.read_bytes() == previous
+    assert execute(False) != 0 and rule.read_bytes() == previous
+    rule.unlink()
+    assert execute(True) == 0
     assert execute(False) == 0 and not rule.exists()
     assert execute(False) == 0 and not rule.exists()
     assert execute(True, fail=True) != 0 and not rule.exists()

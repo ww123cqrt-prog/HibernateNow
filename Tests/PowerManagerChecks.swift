@@ -3,7 +3,7 @@ import Foundation
 @main
 struct PowerManagerChecks {
     @MainActor
-    static func main() {
+    static func main() async {
         let hibernate = PowerSnapshot(
             sleepDisabled: false,
             batteryHibernateMode: 25,
@@ -33,8 +33,9 @@ struct PowerManagerChecks {
             applySettings: { _ in },
             requestSleep: {}, readPasswordlessStatus: { false }
         )
+        await failedReadback.refresh()
         failedReadback.selectedMode = .keepRunning
-        failedReadback.applySelected()
+        await failedReadback.apply(failedReadback.selectedMode)
         precondition(failedReadback.snapshot == nil, "A failed readback must invalidate the old state")
         precondition(failedReadback.error?.contains("未作任何更改") == false)
 
@@ -44,11 +45,12 @@ struct PowerManagerChecks {
             applySettings: { _ in },
             requestSleep: {}, readPasswordlessStatus: { false }
         )
+        await refreshed.refresh()
         refreshed.selectedMode = .hibernate
-        refreshed.applySelected()
+        await refreshed.apply(refreshed.selectedMode)
         precondition(refreshed.notice != nil)
         current = sleep
-        refreshed.refresh()
+        await refreshed.refresh()
         precondition(refreshed.notice == nil, "Refresh must remove an obsolete success message")
 
         var readback = hibernate
@@ -57,8 +59,9 @@ struct PowerManagerChecks {
             applySettings: { _ in readback = inconsistentKeepRunning },
             requestSleep: {}, readPasswordlessStatus: { false }
         )
+        await strictVerification.refresh()
         strictVerification.selectedMode = .keepRunning
-        strictVerification.applySelected()
+        await strictVerification.apply(strictVerification.selectedMode)
         precondition(strictVerification.notice == nil, "Mixed settings must not pass verification")
         precondition(strictVerification.error != nil)
 
@@ -71,11 +74,58 @@ struct PowerManagerChecks {
             },
             requestSleep: {}, readPasswordlessStatus: { false }
         )
+        await partialWrite.refresh()
         partialWrite.selectedMode = .sleep
-        partialWrite.applySelected()
+        await partialWrite.apply(partialWrite.selectedMode)
         precondition(partialWrite.snapshot == sleep, "A partial write must show the actual readback")
         precondition(partialWrite.error != nil)
         precondition(partialWrite.notice == nil)
+
+        var actual = PowerSnapshot(sleepDisabled: true, batteryHibernateMode: 3,
+                                   acHibernateMode: 3, powerSource: "电池")
+        var unreadable = false
+        let failedSwitch = PowerManager(
+            readSettings: {
+                if unreadable { throw PowerError.unreadableSettings }
+                return actual
+            },
+            applySettings: { _ in throw PowerError.verificationFailed },
+            requestSleep: {}, readPasswordlessStatus: { true }
+        )
+        await failedSwitch.refresh()
+        failedSwitch.selectedMode = .sleep
+        await failedSwitch.apply(failedSwitch.selectedMode)
+        await failedSwitch.refresh(preservingSelection: true)
+        precondition(failedSwitch.error != nil && failedSwitch.selectedMode == .sleep,
+                     "Automatic refresh must keep an unresolved failed switch visible")
+        unreadable = true
+        await failedSwitch.refresh(preservingSelection: true)
+        unreadable = false
+        await failedSwitch.refresh(preservingSelection: true)
+        precondition(failedSwitch.error != nil && failedSwitch.snapshot == actual)
+        actual = sleep
+        await failedSwitch.refresh(preservingSelection: true)
+        precondition(failedSwitch.error == nil && failedSwitch.snapshot == sleep)
+
+        var pendingRead: CheckedContinuation<PowerSnapshot, Never>?
+        var firstRead = true
+        let overlapping = PowerManager(
+            readSettings: {
+                if firstRead {
+                    firstRead = false
+                    return await withCheckedContinuation { pendingRead = $0 }
+                }
+                return hibernate
+            },
+            applySettings: { _ in }, requestSleep: {}, readPasswordlessStatus: { true }
+        )
+        let oldRefresh = Task { await overlapping.refresh(preservingSelection: true) }
+        while pendingRead == nil { await Task.yield() }
+        await overlapping.apply(.hibernate)
+        pendingRead?.resume(returning: sleep)
+        await oldRefresh.value
+        precondition(overlapping.snapshot == hibernate && overlapping.selectedMode == .hibernate,
+                     "A late background read must not overwrite a verified switch")
 
         var currentOnReturn = hibernate
         let pendingChoice = PowerManager(
@@ -83,9 +133,10 @@ struct PowerManagerChecks {
             applySettings: { _ in },
             requestSleep: {}, readPasswordlessStatus: { false }
         )
+        await pendingChoice.refresh()
         pendingChoice.selectedMode = .keepRunning
         currentOnReturn = sleep
-        pendingChoice.refresh(preservingSelection: true)
+        await pendingChoice.refresh(preservingSelection: true)
         precondition(pendingChoice.snapshot == sleep, "Return must read the latest configuration")
         precondition(pendingChoice.selectedMode == .keepRunning, "Return must preserve a pending choice")
 
@@ -95,8 +146,9 @@ struct PowerManagerChecks {
             applySettings: { _ in },
             requestSleep: {}, readPasswordlessStatus: { false }
         )
+        await noPendingChoice.refresh()
         currentWithoutPendingChoice = sleep
-        noPendingChoice.refresh(preservingSelection: true)
+        await noPendingChoice.refresh(preservingSelection: true)
         precondition(noPendingChoice.selectedMode == .sleep, "Return must sync when there is no pending choice")
 
         var recoveryReadFails = false
@@ -107,12 +159,13 @@ struct PowerManagerChecks {
             },
             applySettings: { _ in }, requestSleep: {}, readPasswordlessStatus: { false }
         )
+        await recoveringChoice.refresh()
         recoveringChoice.selectedMode = .hibernate
         recoveryReadFails = true
-        recoveringChoice.refresh(preservingSelection: true)
+        await recoveringChoice.refresh(preservingSelection: true)
         precondition(recoveringChoice.snapshot == nil)
         recoveryReadFails = false
-        recoveringChoice.refresh(preservingSelection: true)
+        await recoveringChoice.refresh(preservingSelection: true)
         precondition(recoveringChoice.snapshot == sleep)
         precondition(recoveringChoice.selectedMode == .hibernate,
                      "Read recovery must preserve an unapplied choice")
@@ -123,9 +176,10 @@ struct PowerManagerChecks {
             readSettings: { customOnReturn }, applySettings: { _ in }, requestSleep: {},
             readPasswordlessStatus: { false }
         )
+        await customChoice.refresh()
         customChoice.selectedMode = .keepRunning
         customOnReturn = sleep
-        customChoice.refresh(preservingSelection: true)
+        await customChoice.refresh(preservingSelection: true)
         precondition(customChoice.selectedMode == .keepRunning,
                      "An unrecognized configuration must not erase an unapplied choice")
 
@@ -137,8 +191,9 @@ struct PowerManagerChecks {
             },
             applySettings: { _ in }, requestSleep: {}, readPasswordlessStatus: { false }
         )
+        await recoveredWithoutChoice.refresh()
         startupReadFails = false
-        recoveredWithoutChoice.refresh(preservingSelection: true)
+        await recoveredWithoutChoice.refresh(preservingSelection: true)
         precondition(recoveredWithoutChoice.selectedMode == .hibernate,
                      "Recovery with no user choice must follow the actual configuration")
 
@@ -148,10 +203,11 @@ struct PowerManagerChecks {
             readPasswordlessStatus: { enabled },
             configurePasswordless: { enabled = $0 }
         )
-        accessManager.setPasswordlessEnabled(true)
+        await accessManager.refresh()
+        await accessManager.setPasswordlessEnabled(true)
         precondition(accessManager.passwordlessEnabled && accessManager.error == nil)
         precondition(accessManager.snapshot == sleep, "Permission setup must not change the power mode")
-        accessManager.setPasswordlessEnabled(false)
+        await accessManager.setPasswordlessEnabled(false)
         precondition(!accessManager.passwordlessEnabled)
 
         let cancelledAccess = PowerManager(
@@ -159,7 +215,8 @@ struct PowerManagerChecks {
             readPasswordlessStatus: { false },
             configurePasswordless: { _ in throw PowerError.accessConfigurationFailed("已取消") }
         )
-        cancelledAccess.setPasswordlessEnabled(true)
+        await cancelledAccess.refresh()
+        await cancelledAccess.setPasswordlessEnabled(true)
         precondition(!cancelledAccess.passwordlessEnabled && cancelledAccess.error != nil)
         precondition(cancelledAccess.notice == nil && !cancelledAccess.isConfiguringAccess)
 
@@ -167,7 +224,8 @@ struct PowerManagerChecks {
             readSettings: { sleep }, applySettings: { _ in }, requestSleep: {},
             readPasswordlessStatus: { false }, configurePasswordless: { _ in }
         )
-        failedAccessVerification.setPasswordlessEnabled(true)
+        await failedAccessVerification.refresh()
+        await failedAccessVerification.setPasswordlessEnabled(true)
         precondition(!failedAccessVerification.passwordlessEnabled && failedAccessVerification.error != nil,
                      "Configuration must not be declared successful until no-password access is verified")
 

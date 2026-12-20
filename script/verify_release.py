@@ -16,6 +16,22 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def check_source(manifest):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+    if manifest.get("source_tree_clean") is not True or git("status", "--porcelain", "--untracked-files=all"):
+        raise ValueError("Release requires a clean source checkout and a clean build record")
+    if manifest.get("source_commit") != git("rev-parse", "--verify", "HEAD"):
+        raise ValueError("Release commit does not match HEAD")
+    tracked = set(git("ls-files", "-z").rstrip("\0").split("\0"))
+    if tracked != set(manifest["source_sha256"]):
+        raise ValueError("Release file list does not match tracked files")
+    for name, expected in manifest["source_sha256"].items():
+        if digest((ROOT / name).read_bytes()) != expected:
+            raise ValueError(f"Release source mismatch: {name}")
+
+
 def main():
     manifest = json.loads((DIST / "release-manifest.json").read_text())
     for name, expected in manifest["assets_sha256"].items():
@@ -23,11 +39,7 @@ def main():
     for line in (DIST / "SHA256SUMS.txt").read_text().splitlines():
         expected, name = line.split("  ", 1)
         assert digest((DIST / name).read_bytes()) == expected, name
-    for name, expected in manifest["source_sha256"].items():
-        assert digest((ROOT / name).read_bytes()) == expected, name
-    if manifest["source_commit"]:
-        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-        assert manifest["source_commit"] == head
+    check_source(manifest)
 
     archive = next(DIST / name for name in manifest["assets_sha256"] if name.endswith(".zip"))
     binary_name = "电源管理.app/Contents/MacOS/HibernateNow"

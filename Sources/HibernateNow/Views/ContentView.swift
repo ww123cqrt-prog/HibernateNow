@@ -28,7 +28,7 @@ struct ContentView: View {
                 }
                 Spacer()
                 Button {
-                    manager.refresh()
+                    Task { await manager.refresh() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
@@ -57,7 +57,7 @@ struct ContentView: View {
 
             HStack(spacing: 12) {
                 Button("立即睡眠") {
-                    manager.sleepNow()
+                    Task { await manager.sleepNow() }
                 }
                 .disabled(manager.snapshot?.sleepDisabled != false || !manager.passwordlessEnabled || isBusy)
                 .help("按当前档位立即进入 macOS 睡眠；合盖继续运行时不可用")
@@ -77,10 +77,11 @@ struct ContentView: View {
                 .frame(height: 40)
 
                 Button("应用此档") {
-                    if manager.selectedMode == .keepRunning {
+                    let target = manager.selectedMode
+                    if target == .keepRunning {
                         showKeepRunningConfirmation = true
                     } else {
-                        manager.applySelected()
+                        Task { await manager.apply(target) }
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -97,15 +98,14 @@ struct ContentView: View {
         .alert("合盖后电脑会继续运行", isPresented: $showKeepRunningConfirmation) {
             Button("取消", role: .cancel) {}
             Button("确认开启") {
-                manager.selectedMode = .keepRunning
-                manager.applySelected()
+                Task { await manager.apply(.keepRunning) }
             }
         } message: {
             Text("此档位会阻止合盖和空闲自动休眠，电池供电时也生效。退出软件后设置仍会保留；放入背包前请切换到休眠或睡眠。")
         }
         .alert("启用免密切换", isPresented: $showPasswordlessConfirmation) {
             Button("取消", role: .cancel) {}
-            Button("授权并启用") { manager.setPasswordlessEnabled(true) }
+            Button("授权并启用") { Task { await manager.setPasswordlessEnabled(true) } }
         } message: {
             Text("接下来只需一次系统管理员授权。本账号将获准免密执行三档电源切换、立即睡眠及配置核对；本账号的其他程序也可调用这些固定命令。不会保存你的密码。可随时在应用里关闭免密权限。")
         }
@@ -119,7 +119,7 @@ struct ContentView: View {
                 Spacer()
                 Button(manager.passwordlessEnabled ? "关闭免密" : "启用免密切换") {
                     if manager.passwordlessEnabled {
-                        manager.setPasswordlessEnabled(false)
+                        Task { await manager.setPasswordlessEnabled(false) }
                     } else {
                         showPasswordlessConfirmation = true
                     }

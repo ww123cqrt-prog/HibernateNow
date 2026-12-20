@@ -75,6 +75,11 @@ struct PowerSnapshotChecks {
         for malformedLive in [
             "",
             "garbage",
+            "Currently in use:\n hibernatemode 25\n",
+            "Currently in use:\n hibernatemode 3\n hibernatemode 25\n",
+            "Currently in use:\n hibernatemode 3 extra\n",
+            "SleepDisabled 0 1\nCurrently in use:\n hibernatemode 3\n",
+            "hibernatemode 3\nCurrently in use:\n",
             "Currently in use:\n SleepDisabled garbage\n hibernatemode 3\n",
             "Currently in use:\n SleepDisabled 0\n SleepDisabled 1\n hibernatemode 3\n"
         ] {

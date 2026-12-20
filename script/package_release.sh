@@ -3,6 +3,11 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
+if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+  echo "Release requires a clean checkout. Commit changes before packaging." >&2
+  exit 1
+fi
+git rev-parse --verify HEAD >/dev/null
 ./script/build_and_run.sh --build
 APP_BUNDLE="$ROOT_DIR/dist/电源管理.app"
 APP_VERSION="$(cat VERSION)"

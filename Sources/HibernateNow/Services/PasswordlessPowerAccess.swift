@@ -42,9 +42,6 @@ struct PasswordlessPowerAccess {
 
     func configure(enabled: Bool) throws {
         try authorize(Self.setupScript(userID: userID, enabled: enabled))
-        guard isEnabled == enabled else {
-            throw PowerError.accessConfigurationFailed("系统未确认所请求的免密权限，请刷新后重试")
-        }
     }
 
     func runPMSet(_ arguments: [String]) throws {
@@ -100,6 +97,9 @@ struct PasswordlessPowerAccess {
         if [ -L "$rule" ] || { [ -e "$rule" ] && [ ! -f "$rule" ]; }; then
           printf '%s\\n' '免密规则路径不是普通文件' >&2; exit 1
         fi
+        if [ -f "$rule" ] && ! printf '%s' \(shellLiteral(rule)) | /usr/bin/cmp -s - "$rule"; then
+          printf '%s\\n' '同名免密规则内容不同，已停止操作，请联系管理员核对。' >&2; exit 1
+        fi
         if ! /usr/bin/grep -Eq '^[[:space:]]*[@#]includedir[[:space:]]+(/private)?/etc/sudoers[.]d[[:space:]]*$' /private/etc/sudoers; then
           printf '%s\\n' '系统没有启用 sudoers.d；未修改系统主配置' >&2; exit 1
         fi
@@ -148,19 +148,7 @@ struct PasswordlessPowerAccess {
     }
 
     private static func runSudoProcess(_ arguments: [String]) throws -> CommandResult {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
-        process.arguments = arguments
-        process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "C", "LC_ALL": "C"]
-        process.currentDirectoryURL = URL(fileURLWithPath: "/")
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = output
-        try process.run()
-        output.fileHandleForWriting.closeFile()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return CommandResult(status: process.terminationStatus,
-                             output: String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        let result = try PowerCommand.run("/usr/bin/sudo", arguments)
+        return CommandResult(status: result.status, output: result.status == 0 ? result.output : result.error)
     }
 }

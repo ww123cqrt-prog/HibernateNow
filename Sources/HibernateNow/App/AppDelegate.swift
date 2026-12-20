@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard manager != nil else { return }
             configurationTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    self?.manager?.refresh(preservingSelection: true)
+                    await self?.manager?.refresh(preservingSelection: true)
                 }
             }
         }
@@ -23,19 +23,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         wakeObservation = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.manager?.refresh(preservingSelection: true) }
+            .sink { [weak self] _ in self?.refreshInBackground() }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        manager?.refresh(preservingSelection: true)
+        refreshInBackground()
+    }
+
+    private func refreshInBackground() {
+        Task { [weak self] in await self?.manager?.refresh(preservingSelection: true) }
     }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         guard let manager else { return nil }
-        manager.refresh(preservingSelection: true)
         let menu = NSMenu()
+        Task { [weak menu] in
+            await manager.refresh(preservingSelection: true)
+            guard let menu else { return }
+            for (mode, item) in zip(LidMode.allCases, menu.items) {
+                item.state = manager.snapshot?.matchesTarget(mode) == true ? .on : .off
+                item.isEnabled = manager.passwordlessEnabled && manager.snapshot != nil &&
+                    !manager.isApplying && !manager.isConfiguringAccess
+            }
+        }
         menu.autoenablesItems = false
         for (index, mode) in LidMode.allCases.enumerated() {
             let item = NSMenuItem(title: mode.title, action: #selector(selectMode(_:)), keyEquivalent: "")
@@ -70,9 +82,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.buttons[1].keyEquivalent = "\u{1b}"
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
-        manager.selectedMode = mode
-        manager.applySelected()
-        if let error = manager.error {
+        Task {
+            guard manager.passwordlessEnabled, manager.snapshot != nil else { return }
+            await manager.apply(mode)
+            guard let error = manager.error else { return }
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
             alert.alertStyle = .warning

@@ -14,6 +14,7 @@ swiftc -parse-as-library \
 swiftc -parse-as-library \
   "$ROOT_DIR/Sources/HibernateNow/Models/LidMode.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Models/PowerSnapshot.swift" \
+  "$ROOT_DIR/Sources/HibernateNow/Services/PowerCommand.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PasswordlessPowerAccess.swift" \
   "$ROOT_DIR/Tests/PasswordlessPowerAccessChecks.swift" \
   -o "$ROOT_DIR/.build/PasswordlessPowerAccessChecks"
@@ -27,6 +28,7 @@ swiftc -parse-as-library \
   "$ROOT_DIR/Sources/HibernateNow/Models/LidMode.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Models/PowerSnapshot.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PowerSettingsClient.swift" \
+  "$ROOT_DIR/Sources/HibernateNow/Services/PowerCommand.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PasswordlessPowerAccess.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PrivilegedPowerControl.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PowerManager.swift" \
@@ -38,6 +40,7 @@ swiftc -parse-as-library \
   "$ROOT_DIR/Sources/HibernateNow/Models/LidMode.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Models/PowerSnapshot.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PowerSettingsClient.swift" \
+  "$ROOT_DIR/Sources/HibernateNow/Services/PowerCommand.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PasswordlessPowerAccess.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PrivilegedPowerControl.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PowerManager.swift" \
@@ -51,6 +54,7 @@ swiftc -parse-as-library \
   "$ROOT_DIR/Sources/HibernateNow/Models/LidMode.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Models/PowerSnapshot.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PowerSettingsClient.swift" \
+  "$ROOT_DIR/Sources/HibernateNow/Services/PowerCommand.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PasswordlessPowerAccess.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PrivilegedPowerControl.swift" \
   "$ROOT_DIR/Sources/HibernateNow/Services/PowerManager.swift" \
@@ -58,3 +62,7 @@ swiftc -parse-as-library \
   "$ROOT_DIR/Tests/DockIconChecks.swift" \
   -o "$ROOT_DIR/.build/DockIconChecks"
 "$ROOT_DIR/.build/DockIconChecks"
+
+swiftc -parse-as-library Sources/HibernateNow/Models/*.swift Sources/HibernateNow/Services/PowerCommand.swift Tests/CommandChecks.swift -o .build/CommandChecks
+.build/CommandChecks
+python3 Tests/ReleaseChecks.py

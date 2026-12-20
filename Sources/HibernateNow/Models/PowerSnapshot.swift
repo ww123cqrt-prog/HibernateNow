@@ -28,24 +28,27 @@ struct PowerSnapshot: Equatable {
         let liveLines = live.split(separator: "\n").map {
             $0.trimmingCharacters(in: .whitespaces)
         }
-        guard liveLines.contains("Currently in use:"),
-              liveLines.contains(where: { line in
-                  let words = line.split(whereSeparator: \.isWhitespace)
-                  return words.count >= 2 && words[0] == "hibernatemode" && Int(words[1]) != nil
-              }) else {
-            throw PowerError.unreadableSettings
-        }
-
-        var sleepDisabled = false
-        var sawSleepDisabled = false
+        var inLive = false
+        var liveMode: Int?
+        var disabled: Bool?
         for line in liveLines {
-            let words = line.split(whereSeparator: \.isWhitespace)
-            guard words.first?.lowercased() == "sleepdisabled" else { continue }
-            guard !sawSleepDisabled, words.count >= 2, words[1] == "0" || words[1] == "1" else {
-                throw PowerError.unreadableSettings
+            if line == "Currently in use:" {
+                guard !inLive else { throw PowerError.unreadableSettings }
+                inLive = true
+                continue
             }
-            sawSleepDisabled = true
-            sleepDisabled = words[1] == "1"
+            let words = line.split(whereSeparator: \.isWhitespace)
+            switch words.first?.lowercased() {
+            case "hibernatemode":
+                guard inLive, liveMode == nil, words.count == 2, let value = Int(words[1])
+                else { throw PowerError.unreadableSettings }
+                liveMode = value
+            case "sleepdisabled":
+                guard disabled == nil, words.count == 2, words[1] == "0" || words[1] == "1"
+                else { throw PowerError.unreadableSettings }
+                disabled = words[1] == "1"
+            default: continue
+            }
         }
 
         var batteryMode: Int?
@@ -73,11 +76,14 @@ struct PowerSnapshot: Equatable {
             }
         }
 
-        guard let batteryMode, let acMode else { throw PowerError.unreadableSettings }
+        guard let batteryMode, let acMode, let liveMode else { throw PowerError.unreadableSettings }
+        guard liveMode == batteryMode || liveMode == acMode else {
+            throw PowerError.unreadableSettings
+        }
         let currentSource = source.contains("AC Power") ? "接电源" :
             (source.contains("Battery Power") ? "电池" : "未知电源")
         return PowerSnapshot(
-            sleepDisabled: sleepDisabled,
+            sleepDisabled: disabled ?? false,
             batteryHibernateMode: batteryMode,
             acHibernateMode: acMode,
             powerSource: currentSource
@@ -86,6 +92,7 @@ struct PowerSnapshot: Equatable {
 }
 
 enum PowerError: LocalizedError {
+    case commandTimedOut
     case unreadableSettings
     case commandFailed(String)
     case verificationFailed
@@ -95,6 +102,8 @@ enum PowerError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .commandTimedOut:
+            "电源命令超时，请刷新后核对当前配置。"
         case .unreadableSettings:
             "无法确认当前电源设置；如果刚刚操作，参数可能已改变。"
         case .commandFailed(let detail):
